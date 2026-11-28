@@ -62,12 +62,20 @@ export class ActivityCompleteComponent implements OnInit {
     filteredActivities = computed(() => {
         const term = this.searchTerm().trim().toLocaleLowerCase('es');
         const level = this.activeLevel();
-        return this.activities().filter(activity => {
-            if (level && activity.level !== level) return false;
-            if (!term) return true;
-            return activity.name.toLocaleLowerCase('es').includes(term)
-                || activity.key.toLocaleLowerCase('es').includes(term);
-        });
+        return this.activities()
+            .filter(activity => {
+                if (level && activity.level !== level) return false;
+                if (!term) return true;
+                return activity.name.toLocaleLowerCase('es').includes(term)
+                    || activity.key.toLocaleLowerCase('es').includes(term);
+            })
+            // La más reciente primero; la fecha programada desempata si no hay
+            // fecha de creación, y el nombre ordena los casos iguales.
+            .sort((a, b) => {
+                const dateOf = (activity: Activity) =>
+                    new Date(activity.createdAt ?? activity.scheduledAt ?? 0).getTime();
+                return dateOf(b) - dateOf(a) || a.name.localeCompare(b.name, 'es');
+            });
     });
     hasChanges = computed(() => {
         const existing = this.existingCompletion();

@@ -24,7 +24,14 @@ describe('ActivityCompleteComponent', () => {
     ];
     const activities: Activity[] = [
         {id: 'act-1', name: 'Carrera', key: 'carrera', level: UserLevel.SCOUT, points: 3, createdAt: now},
-        {id: 'act-2', name: 'Fuego', key: 'fuego', level: UserLevel.LOBATO, points: 2, createdAt: now}
+        {
+            id: 'act-2', name: 'Fuego', key: 'fuego', level: UserLevel.LOBATO, points: 2,
+            createdAt: new Date(now.getTime() - 86_400_000)
+        },
+        {
+            id: 'act-3', name: 'Rastreo', key: 'rastreo', level: UserLevel.SCOUT, points: 4,
+            createdAt: new Date(now.getTime() + 86_400_000)
+        }
     ];
 
     let saveCompletions: jasmine.Spy;
@@ -110,7 +117,13 @@ describe('ActivityCompleteComponent', () => {
 
         component.searchTerm.set('');
         component.activeLevel.set(UserLevel.SCOUT);
-        expect(component.filteredActivities().map(a => a.id)).toEqual(['act-1']);
+        expect(component.filteredActivities().map(a => a.id)).toEqual(['act-3', 'act-1']);
+    });
+
+    it('muestra las actividades más recientes primero', async () => {
+        const component = await createComponent(leader);
+
+        expect(component.filteredActivities().map(a => a.id)).toEqual(['act-3', 'act-1', 'act-2']);
     });
 
     it('quita los puntos de la sección al poner 0', async () => {

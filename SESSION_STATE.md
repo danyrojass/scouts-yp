@@ -6,7 +6,9 @@
   puntos**. Poner `0` quita la completación de la sección; cualquier valor mayor
   crea/actualiza la completación con esos puntos.
 - El combo de actividades se reemplazó por un buscador por nombre/clave más chips
-  de ramas (Manada/Tropa/Comunidad/Clan) y una grilla de opciones seleccionables.
+  de ramas (Manada/Tropa/Comunidad/Clan) y una grilla de opciones seleccionables,
+  ordenadas por fecha de creación (la más reciente primero; desempata `scheduledAt`
+  y después el nombre). El orden del resto de la app no cambió.
 
 ## Nov 28, 2026 — Puntos por sección, no por integrante
 
