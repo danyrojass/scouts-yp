@@ -1,5 +1,13 @@
 # Session State — Scout YP Migration
 
+## Nov 28, 2026 — Carga de puntos simplificada y buscador de actividades
+
+- Se sacó el checkbox "La sección completó la actividad": ahora se cargan **sólo los
+  puntos**. Poner `0` quita la completación de la sección; cualquier valor mayor
+  crea/actualiza la completación con esos puntos.
+- El combo de actividades se reemplazó por un buscador por nombre/clave más chips
+  de ramas (Manada/Tropa/Comunidad/Clan) y una grilla de opciones seleccionables.
+
 ## Nov 28, 2026 — Puntos por sección, no por integrante
 
 - `ActivityCompleteComponent` pasó de una fila por miembro a una sola por sección:

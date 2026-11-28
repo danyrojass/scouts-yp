@@ -3,10 +3,77 @@
     margin-top: var(--space-1);
 }
 
+.filter-chips,
 .section-chips {
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-2);
+    margin-bottom: var(--space-3);
+}
+
+.filter-chip {
+    background: #fff;
+    border: 1px solid var(--border-color);
+    border-radius: 999px;
+    cursor: pointer;
+    font: inherit;
+    padding: var(--space-1) var(--space-3);
+}
+
+.filter-chip.active {
+    background: var(--primary-600);
+    border-color: var(--primary-600);
+    color: #fff;
+}
+
+.activity-list {
+    display: grid;
+    gap: var(--space-2);
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    margin-bottom: var(--space-4);
+    max-height: 320px;
+    overflow-y: auto;
+}
+
+.activity-option {
+    align-items: flex-start;
+    background: #fff;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius);
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    font: inherit;
+    gap: var(--space-1);
+    padding: var(--space-3);
+    text-align: left;
+}
+
+.activity-option:hover {
+    border-color: var(--primary-600);
+}
+
+.activity-option.active {
+    background: var(--primary-600);
+    border-color: var(--primary-600);
+    color: #fff;
+}
+
+.activity-name {
+    font-weight: 600;
+}
+
+.activity-meta {
+    color: var(--neutral-500);
+    font-size: 0.875rem;
+}
+
+.activity-option.active .activity-meta {
+    color: rgba(255, 255, 255, 0.85);
+}
+
+.section-picker {
+    margin-top: var(--space-2);
 }
 
 .section-chip {
@@ -72,13 +139,6 @@
 
 .section-form .form-group {
     margin-bottom: 0;
-}
-
-.checkbox-row {
-    align-items: center;
-    display: flex;
-    gap: var(--space-2);
-    padding-top: var(--space-2);
 }
 
 .points-input {

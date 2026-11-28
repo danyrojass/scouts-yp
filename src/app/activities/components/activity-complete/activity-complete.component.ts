@@ -6,18 +6,12 @@ import {filter, firstValueFrom, take} from 'rxjs';
 import {AuthService} from '../../../auth/services/auth.service';
 import {ActivityService, CompletionUpdate} from '../../services/activity.service';
 import {Activity, ActivityCompletion} from '../../models';
-import {User, UserType} from '../../../users/models';
+import {User, UserLevel, UserType} from '../../../users/models';
 import {SetService} from '../../../sets/services/set.service';
 import {Set} from '../../../sets/models';
 import {AlertComponent, LoadingSpinnerComponent} from '../../../shared/components';
 import {NavigationService} from '../../../shared/services/navigation.service';
-import {branchNameForLevel, getSetsForLevel, unitNameForLevel} from '../../../shared/utils/level.util';
-
-interface SectionState {
-    selected: boolean;
-    points: number;
-    existing?: ActivityCompletion;
-}
+import {branchNameForLevel, getSetsForLevel, unitNameForLevel, YOUTH_LEVELS} from '../../../shared/utils/level.util';
 
 @Component({
     selector: 'app-activity-complete',
@@ -43,7 +37,10 @@ export class ActivityCompleteComponent implements OnInit {
     selectedActivityId = signal('');
     selectedSetId = signal('');
     completedAt = signal(this.today());
-    sectionState = signal<SectionState>({selected: false, points: 0});
+    searchTerm = signal('');
+    activeLevel = signal<UserLevel | null>(null);
+    sectionPoints = signal(0);
+    existingCompletion = signal<ActivityCompletion | undefined>(undefined);
 
     selectedActivity = computed(() =>
         this.activities().find(a => a.id === this.selectedActivityId()) ?? null
@@ -54,11 +51,29 @@ export class ActivityCompleteComponent implements OnInit {
     maxPoints = computed(() => this.selectedActivity()?.points ?? 0);
     /** Los puntos los otorga un dirigente; las reglas de Firestore exigen ese rol. */
     canAward = computed(() => this.currentUser()?.type === UserType.DIRIGENTE);
+    /** Para no hacer scroll: ramas presentes en el catálogo, en orden canónico. */
+    availableLevels = computed(() => {
+        const present = [...new Set(this.activities().map(a => a.level))];
+        return [
+            ...YOUTH_LEVELS.filter(level => present.includes(level)),
+            ...present.filter(level => !YOUTH_LEVELS.includes(level))
+        ];
+    });
+    filteredActivities = computed(() => {
+        const term = this.searchTerm().trim().toLocaleLowerCase('es');
+        const level = this.activeLevel();
+        return this.activities().filter(activity => {
+            if (level && activity.level !== level) return false;
+            if (!term) return true;
+            return activity.name.toLocaleLowerCase('es').includes(term)
+                || activity.key.toLocaleLowerCase('es').includes(term);
+        });
+    });
     hasChanges = computed(() => {
-        const state = this.sectionState();
-        if (!state.existing) return state.selected;
-        if (!state.selected) return true;
-        return state.points !== state.existing.earnedPoints;
+        const existing = this.existingCompletion();
+        return existing
+            ? this.sectionPoints() !== existing.earnedPoints
+            : this.sectionPoints() > 0;
     });
 
     protected readonly unitNameForLevel = unitNameForLevel;
@@ -124,8 +139,8 @@ export class ActivityCompleteComponent implements OnInit {
         await this.loadCompletions();
     }
 
-    onActivityChange(event: Event): void {
-        void this.selectActivity((event.target as HTMLSelectElement).value);
+    onActivityPick(id: string): void {
+        void this.selectActivity(id);
     }
 
     selectSet(id: string): void {
@@ -133,15 +148,10 @@ export class ActivityCompleteComponent implements OnInit {
         this.rebuildSection();
     }
 
-    onToggle(checked: boolean): void {
-        this.sectionState.update(state => ({...state, selected: checked}));
-    }
-
     onPointsInput(event: Event): void {
         const raw = parseInt((event.target as HTMLInputElement).value, 10);
         const max = this.maxPoints();
-        const points = Math.min(max, Math.max(0, isNaN(raw) ? 0 : raw));
-        this.sectionState.update(state => ({...state, points}));
+        this.sectionPoints.set(Math.min(max, Math.max(0, isNaN(raw) ? 0 : raw)));
     }
 
     async onSave(): Promise<void> {
@@ -149,7 +159,7 @@ export class ActivityCompleteComponent implements OnInit {
         const setId = this.selectedSetId();
         if (!activity?.id || !setId || !this.canAward()) return;
 
-        const state = this.sectionState();
+        const points = this.sectionPoints();
         if (!this.hasChanges()) {
             this.successMessage.set('No hay cambios para guardar');
             return;
@@ -157,6 +167,7 @@ export class ActivityCompleteComponent implements OnInit {
 
         const dateValue = this.completedAt();
         const completedAt = dateValue ? new Date(`${dateValue}T12:00:00`) : new Date();
+        const existing = this.existingCompletion();
         const toCreate: ActivityCompletion[] = [];
         const toDelete: string[] = [];
         const toUpdate: CompletionUpdate[] = [];
@@ -164,28 +175,17 @@ export class ActivityCompleteComponent implements OnInit {
         // Si quedaron registros viejos por integrante, se consolidan en uno solo.
         for (const completion of this.completions()) {
             if (completion.activityId === activity.id && completion.setId === setId
-                && completion.id && completion.id !== state.existing?.id) {
+                && completion.id && completion.id !== existing?.id) {
                 toDelete.push(completion.id);
             }
         }
 
-        if (state.selected) {
-            if (state.existing?.id) {
-                if (state.points !== state.existing.earnedPoints) {
-                    toUpdate.push({
-                        id: state.existing.id,
-                        earnedPoints: state.points,
-                        completedAt
-                    });
-                }
-            } else {
-                toCreate.push({
-                    activityId: activity.id,
-                    setId,
-                    completedAt,
-                    earnedPoints: state.points
-                });
-            }
+        if (points === 0) {
+            if (existing?.id) toDelete.push(existing.id);
+        } else if (existing?.id) {
+            toUpdate.push({id: existing.id, earnedPoints: points, completedAt});
+        } else {
+            toCreate.push({activityId: activity.id, setId, completedAt, earnedPoints: points});
         }
 
         this.saving.set(true);
@@ -194,11 +194,12 @@ export class ActivityCompleteComponent implements OnInit {
 
         try {
             await this.activityService.saveCompletions(toCreate, toDelete, toUpdate);
-            const changes: string[] = [];
-            if (toCreate.length) changes.push('guardada');
-            if (toUpdate.length) changes.push('actualizada');
-            if (toDelete.length) changes.push(`consolidadas (${toDelete.length})`);
-            this.successMessage.set(`Completación de la sección ${changes.join(', ')} correctamente`);
+            if (points === 0) {
+                this.successMessage.set('Puntos de la sección quitados correctamente');
+            } else {
+                const changes = toCreate.length ? 'guardados' : 'actualizados';
+                this.successMessage.set(`Puntos de la sección ${changes} correctamente`);
+            }
             await this.loadCompletions();
         } catch (err) {
             console.error('Error al guardar completaciones:', err);
@@ -214,7 +215,8 @@ export class ActivityCompleteComponent implements OnInit {
 
     private async loadCompletions(): Promise<void> {
         const activityId = this.selectedActivityId();
-        this.sectionState.set({selected: false, points: 0});
+        this.sectionPoints.set(0);
+        this.existingCompletion.set(undefined);
         if (!activityId) return;
 
         this.loadingSection.set(true);
@@ -234,7 +236,8 @@ export class ActivityCompleteComponent implements OnInit {
         const activityId = this.selectedActivityId();
         const setId = this.selectedSetId();
         if (!activityId || !setId) {
-            this.sectionState.set({selected: false, points: 0});
+            this.sectionPoints.set(0);
+            this.existingCompletion.set(undefined);
             return;
         }
 
@@ -242,11 +245,8 @@ export class ActivityCompleteComponent implements OnInit {
             .filter(c => c.activityId === activityId && c.setId === setId)
             .sort((a, b) => new Date(b.completedAt).getTime() - new Date(a.completedAt).getTime())[0];
 
-        this.sectionState.set({
-            selected: !!existing,
-            points: existing?.earnedPoints ?? this.maxPoints(),
-            existing
-        });
+        this.existingCompletion.set(existing);
+        this.sectionPoints.set(existing?.earnedPoints ?? 0);
     }
 
     private today(): string {

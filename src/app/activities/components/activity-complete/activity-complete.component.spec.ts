@@ -23,7 +23,8 @@ describe('ActivityCompleteComponent', () => {
         {id: 'set-2', name: 'Yaguá', level: UserLevel.SCOUT, groupId: 'g1', createdAt: now}
     ];
     const activities: Activity[] = [
-        {id: 'act-1', name: 'Carrera', key: 'carrera', level: UserLevel.SCOUT, points: 3, createdAt: now}
+        {id: 'act-1', name: 'Carrera', key: 'carrera', level: UserLevel.SCOUT, points: 3, createdAt: now},
+        {id: 'act-2', name: 'Fuego', key: 'fuego', level: UserLevel.LOBATO, points: 2, createdAt: now}
     ];
 
     let saveCompletions: jasmine.Spy;
@@ -74,7 +75,6 @@ describe('ActivityCompleteComponent', () => {
     it('guarda una sola completación para la sección, sin atribuirla a un integrante', async () => {
         const component = await createComponent(leader);
         component.selectSet('set-2');
-        component.onToggle(true);
         component.onPointsInput({target: {value: '2'}} as unknown as Event);
 
         await component.onSave();
@@ -98,8 +98,35 @@ describe('ActivityCompleteComponent', () => {
         const component = await createComponent(leader);
         component.selectSet('set-2');
 
-        expect(component.sectionState().selected).toBeTrue();
-        expect(component.sectionState().points).toBe(2);
+        expect(component.existingCompletion()?.id).toBe('legacy-1');
+        expect(component.sectionPoints()).toBe(2);
+    });
+
+    it('permite encontrar una actividad por texto y por rama', async () => {
+        const component = await createComponent(leader);
+
+        component.searchTerm.set('fue');
+        expect(component.filteredActivities().map(a => a.id)).toEqual(['act-2']);
+
+        component.searchTerm.set('');
+        component.activeLevel.set(UserLevel.SCOUT);
+        expect(component.filteredActivities().map(a => a.id)).toEqual(['act-1']);
+    });
+
+    it('quita los puntos de la sección al poner 0', async () => {
+        completions = [{
+            id: 'legacy-1', activityId: 'act-1', setId: 'set-2',
+            userId: 'u1', completedAt: now, earnedPoints: 2
+        }];
+        const component = await createComponent(leader);
+        component.selectSet('set-2');
+        component.onPointsInput({target: {value: '0'}} as unknown as Event);
+
+        await component.onSave();
+
+        const [, toDelete, toUpdate] = saveCompletions.calls.mostRecent().args;
+        expect(toDelete).toEqual(['legacy-1']);
+        expect(toUpdate).toEqual([]);
     });
 
     it('no habilita el otorgamiento de puntos a un beneficiario', async () => {

@@ -1,7 +1,7 @@
 <div class="container">
     <div class="page-header">
         <h1>Completar Actividad</h1>
-        <p>Seleccioná una actividad y una sección para registrar los puntos que obtiene la sección.</p>
+        <p>Buscá una actividad, elegí la sección y cargá los puntos que obtuvo.</p>
     </div>
 
     <div class="form-container">
@@ -31,21 +31,45 @@
             </div>
         } @else {
             <div class="form-group">
-                <label class="form-label" for="activityId">Actividad</label>
-                <select class="form-control" id="activityId"
-                        [value]="selectedActivityId()"
-                        (change)="onActivityChange($event)">
-                    <option value="">Selecciona una actividad</option>
-                    @for (activity of activities(); track activity.id) {
-                        <option [value]="activity.id">
-                            {{ activity.name }} — {{ branchNameForLevel(activity.level) }} ({{ activity.points }} pts)
-                        </option>
+                <label class="form-label" for="activitySearch">Buscar actividad</label>
+                <input class="form-control" id="activitySearch" type="search"
+                       placeholder="Nombre o clave de la actividad"
+                       [value]="searchTerm()"
+                       (input)="searchTerm.set($any($event.target).value)" />
+            </div>
+
+            @if (availableLevels().length > 1) {
+                <div class="filter-chips">
+                    <button type="button" class="filter-chip"
+                            [class.active]="activeLevel() === null"
+                            (click)="activeLevel.set(null)">Todas</button>
+                    @for (level of availableLevels(); track level) {
+                        <button type="button" class="filter-chip"
+                                [class.active]="activeLevel() === level"
+                                (click)="activeLevel.set(level)">
+                            {{ branchNameForLevel(level) }}
+                        </button>
                     }
-                </select>
+                </div>
+            }
+
+            <div class="activity-list">
+                @for (activity of filteredActivities(); track activity.id) {
+                    <button type="button" class="activity-option"
+                            [class.active]="activity.id === selectedActivityId()"
+                            (click)="onActivityPick(activity.id!)">
+                        <span class="activity-name">{{ activity.name }}</span>
+                        <span class="activity-meta">
+                            {{ branchNameForLevel(activity.level) }} · {{ activity.points }} pts
+                        </span>
+                    </button>
+                } @empty {
+                    <p class="form-hint">No hay actividades que coincidan con la búsqueda.</p>
+                }
             </div>
 
             @if (selectedActivity()) {
-                <div class="form-group">
+                <div class="form-group section-picker">
                     <label class="form-label">Sección</label>
                     @if (availableSets().length > 1) {
                         <div class="section-chips">
@@ -87,41 +111,29 @@
                             </div>
                         } @else {
                             <div class="section-form">
-                                <label class="checkbox-row">
-                                    <input type="checkbox"
-                                           aria-label="La sección completó la actividad"
-                                           [checked]="sectionState().selected"
-                                           (change)="onToggle($any($event.target).checked)" />
-                                    La sección completó la actividad
-                                </label>
-
                                 <div class="form-group">
                                     <label class="form-label" for="points">Puntos obtenidos</label>
                                     <input class="form-control points-input" id="points" type="number"
                                            min="0" [max]="maxPoints()"
                                            aria-label="Puntos de la sección"
-                                           [value]="sectionState().points"
-                                           [disabled]="!sectionState().selected"
+                                           [value]="sectionPoints()"
                                            (input)="onPointsInput($event)" />
+                                    <p class="form-hint">Poné 0 si la sección no completó la actividad.</p>
                                 </div>
 
-                                @if (sectionState().existing) {
-                                    <span class="badge badge-success">Ya completada</span>
+                                @if (existingCompletion()) {
+                                    <span class="badge badge-success">Ya tiene puntos</span>
                                 } @else {
-                                    <span class="badge badge-secondary">Pendiente</span>
+                                    <span class="badge badge-secondary">Sin puntos</span>
                                 }
                             </div>
                         }
                     </div>
 
                     <p class="save-summary">
-                        @if (sectionState().selected) {
-                            {{ selectedSet()?.name }} · {{ sectionState().points }} puntos
-                        } @else {
-                            Sin completar
-                        }
+                        {{ selectedSet()?.name }} · {{ sectionPoints() }} puntos
                         @if (!hasChanges()) {
-                            <span class="save-hint"> · Cambiá los puntos o marcá la sección para guardar</span>
+                            <span class="save-hint"> · Cambiá los puntos para guardar</span>
                         }
                     </p>
 
@@ -138,8 +150,6 @@
                         </button>
                     </div>
                 }
-            } @else {
-                <p class="form-hint">Elegí una actividad para ver las secciones y otorgar puntos.</p>
             }
         }
     </div>

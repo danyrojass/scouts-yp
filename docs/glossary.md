@@ -60,7 +60,9 @@ Una **sección completó una actividad** cuando existe una completación para es
 actividad y esa sección. Los puntos son de la sección, no de sus integrantes: no
 hace falta que cada miembro tenga un registro ni importa cuántos integrantes
 tenga. Cualquier dirigente puede otorgar puntos a cualquier sección activa del
-grupo; la pantalla de completado ya no filtra por pertenencia.
+grupo; la pantalla de completado ya no filtra por pertenencia y carga directamente
+los puntos (sin checkbox): **0 puntos equivale a no completarla** y quita el
+registro. Las actividades se buscan por nombre o clave, con filtros por rama.
 
 El contador del dashboard es de **actividades distintas**, no de registros de
 completación: una actividad completada por 3 patrullas cuenta 1, no 3. El contador
