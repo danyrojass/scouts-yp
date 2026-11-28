@@ -93,7 +93,7 @@ export class HistoryComponent implements OnInit {
                 const yearUsers = memberships.length > 0
                     ? allYearUsers.filter(u => memberships.some(m => m.userId === u.id))
                     : allYearUsers;
-                const stats = computeActivityStats(activities, groupSets, yearUsers, completions);
+                const stats = computeActivityStats(activities, groupSets, completions);
                 const pointsBySet = new Map<string, number>();
                 completions.forEach(c => {
                     pointsBySet.set(c.setId, (pointsBySet.get(c.setId) ?? 0) + c.earnedPoints);

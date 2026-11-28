@@ -30,7 +30,7 @@ Hasta que el frontend migre a la API, las colecciones que consume `@angular/fire
 | `memberships` | `user_id`, `group_id`, `year`, `type`, `level`, `set_id`, `active`, `created_at` | Uno por persona y año. |
 | `sets` | `name`, `type`/`level`, `group_id`, `created_at`, `active` | `active: false` da de baja la sección sin borrar su histórico. |
 | `activities` | `name`, `key`, `level`, `points`, `created_at`, `scheduled_at`, `year` | `getActivities(year?)` filtra por año; sin año usa el activo. |
-| `activity-completion` | `activity_id`, `set_id`, `user_id`, `completed_at`, `earned_points`, `year` | Los puntos quedan separados por año. |
+| `activity-completion` | `activity_id`, `set_id`, `completed_at`, `earned_points`, `year` | Una por sección y actividad del año; `user_id` sólo aparece en documentos históricos. |
 
 Los documentos históricos sin `year` se mapean a `2026` (`DEFAULT_YEAR`). El filtro
 por año se aplica en memoria para no exigir backfill ni índices compuestos.

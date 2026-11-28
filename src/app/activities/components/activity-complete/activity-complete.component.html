@@ -1,7 +1,7 @@
 <div class="container">
     <div class="page-header">
         <h1>Completar Actividad</h1>
-        <p>Seleccioná una actividad para ver los miembros de su sección y registrar sus puntos.</p>
+        <p>Seleccioná una actividad y una sección para registrar los puntos que obtiene la sección.</p>
     </div>
 
     <div class="form-container">
@@ -24,6 +24,10 @@
         @if (isLoading()) {
             <div class="loading-container">
                 <app-loading-spinner size="lg"></app-loading-spinner>
+            </div>
+        } @else if (!canAward()) {
+            <div class="empty-state">
+                <p>Solo los dirigentes pueden otorgar puntos a una sección.</p>
             </div>
         } @else {
             <div class="form-group">
@@ -70,95 +74,72 @@
                            (input)="completedAt.set($any($event.target).value)" />
                 </div>
 
-                <div class="members-card">
-                    <div class="members-header">
-                        <h2>Miembros de {{ selectedSet()?.name }}</h2>
-                        <div class="members-actions">
-                            <span class="badge badge-secondary">Máximo {{ maxPoints() }} pts por miembro</span>
-                            @if (memberRows().length > 1) {
-                                <button class="btn btn-sm btn-secondary" type="button"
-                                        [attr.aria-label]="allSelected() ? 'Desmarcar todos los miembros' : 'Marcar todos los miembros'"
-                                        (click)="toggleAll()">
-                                    {{ allSelected() ? 'Desmarcar todos' : 'Marcar todos' }}
-                                </button>
-                            }
+                @if (selectedSet()) {
+                    <div class="members-card">
+                        <div class="members-header">
+                            <h2>Puntos de {{ selectedSet()?.name }}</h2>
+                            <span class="badge badge-secondary">Máximo {{ maxPoints() }} pts</span>
                         </div>
+
+                        @if (loadingSection()) {
+                            <div class="loading-container">
+                                <app-loading-spinner size="sm"></app-loading-spinner>
+                            </div>
+                        } @else {
+                            <div class="section-form">
+                                <label class="checkbox-row">
+                                    <input type="checkbox"
+                                           aria-label="La sección completó la actividad"
+                                           [checked]="sectionState().selected"
+                                           (change)="onToggle($any($event.target).checked)" />
+                                    La sección completó la actividad
+                                </label>
+
+                                <div class="form-group">
+                                    <label class="form-label" for="points">Puntos obtenidos</label>
+                                    <input class="form-control points-input" id="points" type="number"
+                                           min="0" [max]="maxPoints()"
+                                           aria-label="Puntos de la sección"
+                                           [value]="sectionState().points"
+                                           [disabled]="!sectionState().selected"
+                                           (input)="onPointsInput($event)" />
+                                </div>
+
+                                @if (sectionState().existing) {
+                                    <span class="badge badge-success">Ya completada</span>
+                                } @else {
+                                    <span class="badge badge-secondary">Pendiente</span>
+                                }
+                            </div>
+                        }
                     </div>
 
-                    @if (loadingMembers()) {
-                        <div class="loading-container">
-                            <app-loading-spinner size="sm"></app-loading-spinner>
-                        </div>
-                    } @else if (memberRows().length === 0) {
-                        <div class="empty-state">
-                            <p>Esta sección no tiene integrantes registrados.</p>
-                        </div>
-                    } @else {
-                        <div class="table-container">
-                            <table class="data-table">
-                                <thead>
-                                    <tr>
-                                        <th>Miembro</th>
-                                        <th>Completó</th>
-                                        <th>Puntos</th>
-                                        <th>Estado</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    @for (row of memberRows(); track row.user.id; let i = $index) {
-                                        <tr [class.row-completed]="row.selected">
-                                            <td>{{ row.user.name }}</td>
-                                            <td>
-                                                <input type="checkbox"
-                                                       [attr.aria-label]="'Completó ' + row.user.name"
-                                                       [checked]="row.selected"
-                                                       (change)="onToggle(i, $any($event.target).checked)" />
-                                            </td>
-                                            <td>
-                                                <input class="form-control points-input" type="number"
-                                                       min="0" [max]="maxPoints()"
-                                                       [attr.aria-label]="'Puntos de ' + row.user.name"
-                                                       [value]="row.points"
-                                                       [disabled]="!row.selected"
-                                                       (input)="onPointsInput(i, $event)" />
-                                            </td>
-                                            <td>
-                                                @if (row.existing) {
-                                                    <span class="badge badge-success">Ya completada</span>
-                                                } @else {
-                                                    <span class="badge badge-secondary">Pendiente</span>
-                                                }
-                                            </td>
-                                        </tr>
-                                    }
-                                </tbody>
-                            </table>
-                        </div>
-                    }
-                </div>
-
-                <p class="save-summary">
-                    {{ selectedCount() }} de {{ memberRows().length }} miembros seleccionados ·
-                    {{ selectedPointsTotal() }} puntos
-                    @if (!hasChanges() && memberRows().length > 0) {
-                        <span class="save-hint"> · Cambiá los puntos o seleccioná otro miembro para guardar</span>
-                    }
-                </p>
-
-                <div class="form-actions">
-                    <button (click)="onCancel()" class="btn btn-secondary" type="button">Cancelar</button>
-                    <button class="btn btn-primary" type="button"
-                            [disabled]="!hasChanges() || saving()"
-                            (click)="onSave()">
-                        @if (saving()) {
-                            <app-loading-spinner size="sm"></app-loading-spinner>
+                    <p class="save-summary">
+                        @if (sectionState().selected) {
+                            {{ selectedSet()?.name }} · {{ sectionState().points }} puntos
                         } @else {
-                            <span>Guardar ({{ selectedCount() }})</span>
+                            Sin completar
                         }
-                    </button>
-                </div>
+                        @if (!hasChanges()) {
+                            <span class="save-hint"> · Cambiá los puntos o marcá la sección para guardar</span>
+                        }
+                    </p>
+
+                    <div class="form-actions">
+                        <button (click)="onCancel()" class="btn btn-secondary" type="button">Cancelar</button>
+                        <button class="btn btn-primary" type="button"
+                                [disabled]="!hasChanges() || saving()"
+                                (click)="onSave()">
+                            @if (saving()) {
+                                <app-loading-spinner size="sm"></app-loading-spinner>
+                            } @else {
+                                <span>Guardar puntos</span>
+                            }
+                        </button>
+                    </div>
+                }
             } @else {
-                <p class="form-hint">Elegí una actividad para ver los miembros de su sección.</p>
+                <p class="form-hint">Elegí una actividad para ver las secciones y otorgar puntos.</p>
             }
         }
     </div>

@@ -37,7 +37,8 @@ There are two independent axes on every user:
 - id, name, description, key, level (UserLevel), points, createdAt
 
 **activityCompletions/**
-- id, activityId, userId, setId, groupId, earnedPoints, completedAt
+- id, activityId, setId, earnedPoints, completedAt, year
+- userId sólo en registros históricos; los puntos son de la sección
 
 ---
 

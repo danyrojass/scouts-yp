@@ -123,7 +123,9 @@ export function activityCompletionToFirestore(completion: any): any {
         ...completion,
         activity_id: completion.activityId,
         group_id: completion.groupId,
-        user_id: completion.userId,
+        // Los puntos son de la sección. Sólo se conserva user_id al reescribir
+        // documentos históricos que ya lo tenían.
+        ...(completion.userId ? {user_id: completion.userId} : {}),
         completed_at: completion.completedAt instanceof Date ? completion.completedAt : (completion.completedAt ? new Date(completion.completedAt) : new Date()),
         ...(completion.year !== undefined ? {year: yearFor(completion.year)} : {}),
     };

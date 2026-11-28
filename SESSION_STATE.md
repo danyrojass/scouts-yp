@@ -1,5 +1,22 @@
 # Session State — Scout YP Migration
 
+## Nov 28, 2026 — Puntos por sección, no por integrante
+
+- `ActivityCompleteComponent` pasó de una fila por miembro a una sola por sección:
+  cualquier dirigente ve **todas las secciones activas** del nivel de la actividad y
+  otorga puntos a la sección; los beneficiarios no pueden otorgar puntos (las reglas
+  de Firestore ya lo exigen). Ya no se filtra por `user.setId`.
+- `ActivityCompletion.userId` quedó opcional y sólo se lee en datos históricos; las
+  altas nuevas no escriben `user_id` y usan id determinista
+  `${activityId}__${setId}__${year}` para no duplicar la completación de la sección.
+- `computeActivityStats` considera completada la sección con **una sola**
+  completación del par actividad+sección; se sacó el parámetro `users` (dashboard e
+  histórico actualizados).
+- Verificado en Firestore (sólo lectura): 36 completaciones, una por actividad+sección,
+  todas con `user_id` del dirigente. No se migraron ni borraron datos; las reglas
+  tampoco cambiaron (ya permiten escribir a cualquier dirigente del grupo).
+- Tests: 64/64 (nuevos specs del componente y del cálculo). Build de producción OK.
+
 ## Nov 23, 2026 — Sin selector de grupo en los formularios
 
 - `set-form` y `user-form` ya no muestran ni validan el campo `groupId`; `activity-form`

@@ -56,10 +56,11 @@ bloque.
 
 ## Actividades completadas
 
-Una **sección completó una actividad** cuando todos sus integrantes tienen una
-completación registrada, o cuando existe una completación histórica cargada por un
-dirigente para esa sección (registro que no pertenece a ningún integrante). Las
-secciones sin integrantes no cuentan salvo que tengan ese registro histórico.
+Una **sección completó una actividad** cuando existe una completación para esa
+actividad y esa sección. Los puntos son de la sección, no de sus integrantes: no
+hace falta que cada miembro tenga un registro ni importa cuántos integrantes
+tenga. Cualquier dirigente puede otorgar puntos a cualquier sección activa del
+grupo; la pantalla de completado ya no filtra por pertenencia.
 
 El contador del dashboard es de **actividades distintas**, no de registros de
 completación: una actividad completada por 3 patrullas cuenta 1, no 3. El contador
@@ -68,9 +69,10 @@ propios puntos**: en "Actividad Reciente" la actividad es el encabezado y debajo
 lista una fila por sección con su fecha y sus puntos, sin sumarlos entre secciones.
 
 Los datos históricos de Firestore guardan la rama en `type` (`Seisena`, `Patrulla`,
-`Equipo`, `Clan`) y una sola completación por patrulla y actividad atribuida al
-dirigente. `firestoreToSet` mapea ese `type` a `Set.level` para que el frontend pueda
-relacionar secciones y actividades.
+`Equipo`, `Clan`) y una sola completación por patrulla y actividad; atribuían el
+registro al dirigente mediante `user_id`, campo que hoy se conserva sólo para leer
+ese histórico y ya no se escribe. `firestoreToSet` mapea ese `type` a `Set.level`
+para que el frontend pueda relacionar secciones y actividades.
 
 ## Unidades por nivel
 

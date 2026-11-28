@@ -62,4 +62,16 @@ describe('mapeo de año lectivo', () => {
         expect(Object.keys(activityCompletionToFirestore({earnedPoints: 3}))).not.toContain('year');
         expect(activityCompletionToFirestore({year: 2027}).year).toBe(2027);
     });
+
+    it('no escribe user_id en las completaciones nuevas de la sección', () => {
+        const nueva = activityCompletionToFirestore({
+            activityId: 'act-1', setId: 'set-1', earnedPoints: 3, completedAt: new Date()
+        });
+        expect(Object.keys(nueva)).not.toContain('user_id');
+
+        const historica = activityCompletionToFirestore({
+            activityId: 'act-1', setId: 'set-1', userId: 'dirigente', earnedPoints: 3
+        });
+        expect(historica.user_id).toBe('dirigente');
+    });
 });

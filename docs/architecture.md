@@ -75,11 +75,12 @@ Los roles son jerárquicos: `BENEFICIARIO < DIRIGENTE < ADMIN < SUPER_ADMIN`.
 
 ### 3.6 Completions y puntajes
 
-- Registro de que un usuario completó una actividad, con puntos ganados y fecha.
-- Una completion por usuario+actividad; los puntos no pueden superar los de la
-  actividad.
-- El beneficiario solo puede registrarse a sí mismo y a su sección; el dirigente puede
-  registrar a cualquier usuario del grupo.
+- Registro de que una sección completó una actividad, con puntos ganados y fecha.
+- Una completion por sección+actividad+año; los puntos no pueden superar los de la
+  actividad y se escriben con id determinista para no duplicarla.
+- Cualquier dirigente puede otorgar puntos a cualquier sección activa del grupo;
+  los beneficiarios no otorgan puntos. El `user_id` histórico se lee pero ya no
+  se escribe.
 
 ### 3.7 Pagos
 

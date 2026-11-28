@@ -7,15 +7,13 @@ import {AuthService} from '../../../auth/services/auth.service';
 import {ActivityService, CompletionUpdate} from '../../services/activity.service';
 import {Activity, ActivityCompletion} from '../../models';
 import {User, UserType} from '../../../users/models';
-import {UserService} from '../../../users/services/user.service';
 import {SetService} from '../../../sets/services/set.service';
 import {Set} from '../../../sets/models';
 import {AlertComponent, LoadingSpinnerComponent} from '../../../shared/components';
 import {NavigationService} from '../../../shared/services/navigation.service';
 import {branchNameForLevel, getSetsForLevel, unitNameForLevel} from '../../../shared/utils/level.util';
 
-interface MemberRow {
-    user: User;
+interface SectionState {
     selected: boolean;
     points: number;
     existing?: ActivityCompletion;
@@ -33,20 +31,19 @@ interface MemberRow {
 })
 export class ActivityCompleteComponent implements OnInit {
     isLoading = signal(true);
-    loadingMembers = signal(false);
+    loadingSection = signal(false);
     saving = signal(false);
     errorMessage = signal('');
     successMessage = signal('');
     currentUser = signal<User | null>(null);
-    allUserSets = signal<Set[]>([]);
-    groupUsers = signal<User[]>([]);
+    allSets = signal<Set[]>([]);
     activities = signal<Activity[]>([]);
     completions = signal<ActivityCompletion[]>([]);
     availableSets = signal<Set[]>([]);
     selectedActivityId = signal('');
     selectedSetId = signal('');
     completedAt = signal(this.today());
-    memberRows = signal<MemberRow[]>([]);
+    sectionState = signal<SectionState>({selected: false, points: 0});
 
     selectedActivity = computed(() =>
         this.activities().find(a => a.id === this.selectedActivityId()) ?? null
@@ -55,27 +52,20 @@ export class ActivityCompleteComponent implements OnInit {
         this.availableSets().find(s => s.id === this.selectedSetId()) ?? null
     );
     maxPoints = computed(() => this.selectedActivity()?.points ?? 0);
-    canEditOthers = computed(() => this.currentUser()?.type === UserType.DIRIGENTE);
-    selectedCount = computed(() => this.memberRows().filter(row => row.selected).length);
-    selectedPointsTotal = computed(() =>
-        this.memberRows().reduce((sum, row) => sum + (row.selected ? row.points : 0), 0)
-    );
-    allSelected = computed(() =>
-        this.memberRows().length > 0 && this.memberRows().every(row => row.selected)
-    );
-    /** Alta, baja o cambio de puntos: cualquier cambio habilita Guardar. */
-    hasChanges = computed(() => this.memberRows().some(row =>
-        (row.selected && !row.existing) ||
-        (!row.selected && !!row.existing) ||
-        (row.selected && !!row.existing && row.points !== row.existing.earnedPoints)
-    ));
+    /** Los puntos los otorga un dirigente; las reglas de Firestore exigen ese rol. */
+    canAward = computed(() => this.currentUser()?.type === UserType.DIRIGENTE);
+    hasChanges = computed(() => {
+        const state = this.sectionState();
+        if (!state.existing) return state.selected;
+        if (!state.selected) return true;
+        return state.points !== state.existing.earnedPoints;
+    });
 
     protected readonly unitNameForLevel = unitNameForLevel;
     protected readonly branchNameForLevel = branchNameForLevel;
 
     private authService = inject(AuthService);
     private activityService = inject(ActivityService);
-    private userService = inject(UserService);
     private setService = inject(SetService);
     private navigationService = inject(NavigationService);
     private route = inject(ActivatedRoute);
@@ -89,24 +79,22 @@ export class ActivityCompleteComponent implements OnInit {
                 )
             );
             this.currentUser.set(user);
+            if (user.type !== UserType.DIRIGENTE) return;
 
-            const [sets, users, activities] = await Promise.all([
+            const [sets, activities] = await Promise.all([
                 user.groupId
                     ? firstValueFrom(this.setService.getSetsByGroup(user.groupId))
                     : Promise.resolve([] as Set[]),
-                user.groupId
-                    ? firstValueFrom(this.userService.getUsersByGroup(user.groupId))
-                    : Promise.resolve([] as User[]),
-                user.type === UserType.DIRIGENTE
-                    ? firstValueFrom(this.activityService.getActivities())
-                    : firstValueFrom(this.activityService.getActivitiesByLevel(user.level))
+                firstValueFrom(this.activityService.getActivities())
             ]);
 
-            this.allUserSets.set(sets);
-            this.groupUsers.set(users);
+            // Un dirigente puede otorgar puntos a cualquier sección activa del grupo.
+            this.allSets.set(sets.filter(set => set.active !== false));
             this.activities.set(activities);
 
-            if (user.setId) this.selectedSetId.set(user.setId);
+            if (user.setId && sets.some(set => set.id === user.setId)) {
+                this.selectedSetId.set(user.setId);
+            }
 
             const presetId = this.route.snapshot.queryParamMap.get('activityId');
             if (presetId && activities.some(a => a.id === presetId)) {
@@ -126,12 +114,7 @@ export class ActivityCompleteComponent implements OnInit {
         this.errorMessage.set('');
 
         const activity = this.activities().find(a => a.id === id);
-        const user = this.currentUser();
-        let candidates = activity ? getSetsForLevel(this.allUserSets(), activity.level) : [];
-
-        if (!this.canEditOthers() && user?.setId) {
-            candidates = candidates.filter(set => set.id === user.setId);
-        }
+        const candidates = activity ? getSetsForLevel(this.allSets(), activity.level) : [];
 
         this.availableSets.set(candidates);
         if (!candidates.some(set => set.id === this.selectedSetId())) {
@@ -147,34 +130,30 @@ export class ActivityCompleteComponent implements OnInit {
 
     selectSet(id: string): void {
         this.selectedSetId.set(id);
-        this.rebuildRows();
+        this.rebuildSection();
     }
 
-    onToggle(index: number, checked: boolean): void {
-        this.memberRows.update(rows =>
-            rows.map((row, i) => i === index ? {...row, selected: checked} : row)
-        );
+    onToggle(checked: boolean): void {
+        this.sectionState.update(state => ({...state, selected: checked}));
     }
 
-    toggleAll(): void {
-        const select = !this.allSelected();
-        this.memberRows.update(rows => rows.map(row => ({...row, selected: select})));
-    }
-
-    onPointsInput(index: number, event: Event): void {
+    onPointsInput(event: Event): void {
         const raw = parseInt((event.target as HTMLInputElement).value, 10);
         const max = this.maxPoints();
         const points = Math.min(max, Math.max(0, isNaN(raw) ? 0 : raw));
-
-        this.memberRows.update(rows =>
-            rows.map((row, i) => i === index ? {...row, points} : row)
-        );
+        this.sectionState.update(state => ({...state, points}));
     }
 
     async onSave(): Promise<void> {
         const activity = this.selectedActivity();
         const setId = this.selectedSetId();
-        if (!activity?.id || !setId) return;
+        if (!activity?.id || !setId || !this.canAward()) return;
+
+        const state = this.sectionState();
+        if (!this.hasChanges()) {
+            this.successMessage.set('No hay cambios para guardar');
+            return;
+        }
 
         const dateValue = this.completedAt();
         const completedAt = dateValue ? new Date(`${dateValue}T12:00:00`) : new Date();
@@ -182,33 +161,31 @@ export class ActivityCompleteComponent implements OnInit {
         const toDelete: string[] = [];
         const toUpdate: CompletionUpdate[] = [];
 
-        for (const row of this.memberRows()) {
-            if (!row.user.id) continue;
-
-            if (row.selected && !row.existing) {
-                toCreate.push({
-                    activityId: activity.id,
-                    setId,
-                    userId: row.user.id,
-                    completedAt,
-                    earnedPoints: row.points
-                });
-            } else if (row.selected && row.existing?.id && row.points !== row.existing.earnedPoints) {
-                toUpdate.push({
-                    id: row.existing.id,
-                    earnedPoints: row.points,
-                    completedAt
-                });
-            } else if (!row.selected && row.existing?.id && row.existing.userId === row.user.id) {
-                // Sólo se quitan completaciones propias del miembro. Las históricas
-                // (atribuidas a un dirigente) no aparecen en esta lista.
-                toDelete.push(row.existing.id);
+        // Si quedaron registros viejos por integrante, se consolidan en uno solo.
+        for (const completion of this.completions()) {
+            if (completion.activityId === activity.id && completion.setId === setId
+                && completion.id && completion.id !== state.existing?.id) {
+                toDelete.push(completion.id);
             }
         }
 
-        if (toCreate.length === 0 && toDelete.length === 0 && toUpdate.length === 0) {
-            this.successMessage.set('No hay cambios para guardar');
-            return;
+        if (state.selected) {
+            if (state.existing?.id) {
+                if (state.points !== state.existing.earnedPoints) {
+                    toUpdate.push({
+                        id: state.existing.id,
+                        earnedPoints: state.points,
+                        completedAt
+                    });
+                }
+            } else {
+                toCreate.push({
+                    activityId: activity.id,
+                    setId,
+                    completedAt,
+                    earnedPoints: state.points
+                });
+            }
         }
 
         this.saving.set(true);
@@ -218,14 +195,14 @@ export class ActivityCompleteComponent implements OnInit {
         try {
             await this.activityService.saveCompletions(toCreate, toDelete, toUpdate);
             const changes: string[] = [];
-            if (toCreate.length) changes.push(`${toCreate.length} guardadas`);
-            if (toUpdate.length) changes.push(`${toUpdate.length} actualizadas`);
-            if (toDelete.length) changes.push(`${toDelete.length} quitadas`);
-            this.successMessage.set(`${changes.join(', ')} correctamente`);
+            if (toCreate.length) changes.push('guardada');
+            if (toUpdate.length) changes.push('actualizada');
+            if (toDelete.length) changes.push(`consolidadas (${toDelete.length})`);
+            this.successMessage.set(`Completación de la sección ${changes.join(', ')} correctamente`);
             await this.loadCompletions();
         } catch (err) {
             console.error('Error al guardar completaciones:', err);
-            this.errorMessage.set('Ocurrió un error al guardar las completaciones');
+            this.errorMessage.set('Ocurrió un error al guardar los puntos de la sección');
         } finally {
             this.saving.set(false);
         }
@@ -237,53 +214,39 @@ export class ActivityCompleteComponent implements OnInit {
 
     private async loadCompletions(): Promise<void> {
         const activityId = this.selectedActivityId();
-        this.memberRows.set([]);
+        this.sectionState.set({selected: false, points: 0});
         if (!activityId) return;
 
-        this.loadingMembers.set(true);
+        this.loadingSection.set(true);
         try {
             const data = await this.activityService.getActivityCompletionsByActivityId(activityId);
             this.completions.set(data);
-            this.rebuildRows();
+            this.rebuildSection();
         } catch (err) {
             console.error('Error al cargar completaciones:', err);
             this.errorMessage.set('No se pudieron cargar las completaciones');
         } finally {
-            this.loadingMembers.set(false);
+            this.loadingSection.set(false);
         }
     }
 
-    private rebuildRows(): void {
+    private rebuildSection(): void {
         const activityId = this.selectedActivityId();
         const setId = this.selectedSetId();
         if (!activityId || !setId) {
-            this.memberRows.set([]);
+            this.sectionState.set({selected: false, points: 0});
             return;
         }
 
-        const user = this.currentUser();
-        const members = this.canEditOthers()
-            ? this.groupUsers().filter(member => member.setId === setId)
-            : this.groupUsers().filter(member =>
-                !!user && member.id === user.id && member.setId === setId
-            );
+        const existing = this.completions()
+            .filter(c => c.activityId === activityId && c.setId === setId)
+            .sort((a, b) => new Date(b.completedAt).getTime() - new Date(a.completedAt).getTime())[0];
 
-        const own = new Map(
-            this.completions()
-                .filter(c => c.activityId === activityId && c.setId === setId)
-                .map(c => [c.userId, c] as const)
-        );
-        const max = this.maxPoints();
-
-        this.memberRows.set(members.map(member => {
-            const existing = member.id ? own.get(member.id) : undefined;
-            return {
-                user: member,
-                selected: !!existing,
-                points: existing?.earnedPoints ?? max,
-                existing
-            };
-        }));
+        this.sectionState.set({
+            selected: !!existing,
+            points: existing?.earnedPoints ?? this.maxPoints(),
+            existing
+        });
     }
 
     private today(): string {

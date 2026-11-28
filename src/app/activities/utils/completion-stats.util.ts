@@ -1,6 +1,5 @@
 import {Activity, ActivityCompletion} from '../models';
 import {Set as ScoutSet} from '../../sets/models';
-import {User} from '../../users/models';
 
 export interface ActivitySetStats {
     setId: string;
@@ -22,43 +21,22 @@ export interface ActivityStats {
 }
 
 /**
- * Una sección completó una actividad cuando todos sus integrantes tienen una
- * completación, o cuando existe una completación histórica cargada por un
- * dirigente para la sección (ese registro no pertenece a ningún integrante).
- * Las secciones sin integrantes no cuentan salvo que tengan ese registro histórico.
+ * Los puntos son de la sección: alcanza con que exista una completación para
+ * la actividad y la sección. No importa quién la haya registrado ni cuántos
+ * integrantes tenga la sección.
  */
-function sectionCompleted(
-    members: User[],
-    completions: ActivityCompletion[]
-): boolean {
-    const memberIds = new Set(members.map(u => u.id).filter((id): id is string => !!id));
-
-    if (completions.some(c => !c.userId || !memberIds.has(c.userId))) {
-        return true;
-    }
-
-    if (memberIds.size === 0) return false;
-
-    return [...memberIds].every(id => completions.some(c => c.userId === id));
+function sectionCompleted(completions: ActivityCompletion[]): boolean {
+    return completions.length > 0;
 }
 
 export function computeActivityStats(
     activities: Activity[],
     sets: ScoutSet[],
-    users: User[],
     completions: ActivityCompletion[]
 ): ActivityStats {
     const activitiesById = new Map(
         activities.filter(a => !!a.id).map(a => [a.id!, a])
     );
-
-    const membersBySet = new Map<string, User[]>();
-    for (const user of users) {
-        if (!user.setId) continue;
-        const members = membersBySet.get(user.setId) ?? [];
-        members.push(user);
-        membersBySet.set(user.setId, members);
-    }
 
     const completionsByPair = new Map<string, ActivityCompletion[]>();
     for (const completion of completions) {
@@ -81,7 +59,7 @@ export function computeActivityStats(
         for (const activity of setActivities) {
             if (!activity.id) continue;
             const pairCompletions = completionsByPair.get(`${activity.id}|${set.id}`) ?? [];
-            if (sectionCompleted(membersBySet.get(set.id) ?? [], pairCompletions)) {
+            if (sectionCompleted(pairCompletions)) {
                 completed.add(activity.id);
                 completedActivityIds.add(activity.id);
             }

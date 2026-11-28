@@ -127,7 +127,6 @@ export class ActivityService {
         return addDoc(completionsRef, {
             activity_id: completion.activityId,
             set_id: completion.setId,
-            user_id: completion.userId,
             completed_at: completion.completedAt instanceof Date ? completion.completedAt : new Date(completion.completedAt),
             earned_points: completion.earnedPoints,
             year: completion.year ?? this.yearService.activeYear()
@@ -143,18 +142,20 @@ export class ActivityService {
         if (toCreate.length === 0 && toDelete.length === 0 && toUpdate.length === 0) return;
 
         const batch = writeBatch(this.firestore);
-        const completionsRef = collection(this.firestore, 'activity-completion');
 
         for (const completion of toCreate) {
-            batch.set(doc(completionsRef), {
+            // Un solo registro por actividad+sección+año: los puntos son de la
+            // sección, así que el id es estable y no depende de quién otorga.
+            const year = completion.year ?? this.yearService.activeYear();
+            const id = `${completion.activityId}__${completion.setId}__${year}`;
+            batch.set(doc(this.firestore, `activity-completion/${id}`), {
                 activity_id: completion.activityId,
                 set_id: completion.setId,
-                user_id: completion.userId,
                 completed_at: completion.completedAt instanceof Date
                     ? completion.completedAt
                     : new Date(completion.completedAt),
                 earned_points: completion.earnedPoints,
-                year: completion.year ?? this.yearService.activeYear()
+                year
             });
         }
 

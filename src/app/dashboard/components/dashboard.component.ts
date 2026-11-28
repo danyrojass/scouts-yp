@@ -96,11 +96,10 @@ export class DashboardComponent implements OnInit {
         return grouped;
     });
 
-    /** Contadores de actividades completadas, sin multiplicar por integrantes. */
+    /** Contadores de actividades completadas por sección, no por integrantes. */
     activityStats = computed(() => computeActivityStats(
         this.activities(),
         this.groupSets(),
-        this.groupUsers(),
         this.completedActivities()
     ));
 
